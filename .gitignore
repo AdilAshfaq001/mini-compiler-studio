@@ -1,0 +1,26 @@
+﻿# local toolchain (installed into the folder by env.ps1 / dotnet-install.ps1, never committed)
+.dotnet/
+.dotnet-home/
+.nuget/
+.tools/downloads/
+
+# build output
+bin/
+obj/
+dist/
+*.user
+*.suo
+.vs/
+
+# runtime / personal state
+studio.settings
+*.log
+
+# secrets, just in case
+.env
+*.pfx
+*.snk
+*.key
+*.pem
+secrets*.json
+appsettings.*.local.json
