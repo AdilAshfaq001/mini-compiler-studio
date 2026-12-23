@@ -880,7 +880,7 @@ public static class Ui
         return list;
     }
 
-    private static T? FindChild<T>(DependencyObject d) where T : DependencyObject
+    public static T? FindChild<T>(DependencyObject d) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
         {

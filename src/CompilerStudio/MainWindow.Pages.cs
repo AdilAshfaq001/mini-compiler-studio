@@ -973,6 +973,12 @@ public partial class MainWindow
                 top.Children.Add(InfoTipRow("Rows are non-terminals A, columns are look-ahead terminals a. Blank cells are error entries. Yellow entries are ε-productions, chosen when the look-ahead is in FOLLOW(A). Hover a cell for details.", "Reading M[A, a]"));
                 return Fill(top, tv.Element);
             }),
+            ("NFA", () => AutomatonTab(Automata.LL1Nfa(ll), "ll1-nfa.png",
+                "Transition diagrams of the predictive parser, one per non-terminal of the transformed grammar. Each state is a position in a production (the dot •). From the initial state • A an ε-move enters every alternative; the path spells A → X1 … Xn and an ε-move reaches the final state A • (double border). A move on a non-terminal B (purple) means \"run B's diagram\"; green moves match a token.",
+                $"{Plural(ll.Grammar.NonTerminals.Count, "diagram")}")),
+            ("DFA", () => AutomatonTab(Automata.LL1Dfa(ll), "ll1-dfa.png",
+                "The NFA made deterministic by subset construction: each DFA state Dk is the ε-closure of a set of NFA states {q…}, listed with their items. The moves out of each initial state are labelled with the look-ahead tokens that select them (the LL(1) predict sets, the same as row A of M[A, a]); \"ε on …\" means A derives ε and is left when the look-ahead is in FOLLOW(A). A look-ahead claimed twice is an LL(1) conflict (red).",
+                $"{Plural(ll.Grammar.NonTerminals.Count, "diagram")}")),
             ("Parsing Trace", () => TraceView(ll.Steps, new[] { "Step", "Stack", "Input", "Action" },
                 s => new[] { s.Number.ToString(), s.Stack, s.Input, s.Action })),
             ("Parse Tree", () => TreeView(ll.Tree, false, "Leftmost derivation tree built top-down while expanding non-terminals.")));
@@ -1075,6 +1081,12 @@ public partial class MainWindow
                 if (lr.States.Count > 400) outer.Children.Add(Txt($"… {lr.States.Count - 400} more states not shown", 12, B("TextDim")));
                 return Scroll(outer, horizontal: false);
             }),
+            ("NFA", () => AutomatonTab(Automata.LR1Nfa(lr), "lr1-nfa.png",
+                "One state per LR(1) item [A → α • β , a] (a = look-ahead). Reading X moves the dot over X (solid moves, left to right); [A → α • B β , a] has an ε-move (dashed) to every [B → • γ , b] with b in FIRST(β a) — that is the closure. The start item is highlighted; [S' → S • , $] accepts on $. Hover an item to follow its moves.",
+                "items", epsToggle: true)),
+            ("DFA", () => AutomatonTab(Automata.LR1Dfa(lr), "lr1-dfa.png",
+                "Subset construction of the item NFA: every box Ik lists its LR(1) items (kernel items first, then the closure, look-aheads of one core merged as $/+/-), and an arrow on X is goto(Ik, X). Terminal moves become shifts in ACTION, non-terminal moves become GOTO entries. I0 is the start state; the state with [S' → S • , $] accepts on $. Conflict states are outlined in red. Hover a state to highlight its moves and read its reductions.",
+                "states")),
             ("ACTION / GOTO", () =>
             {
                 var a = lr.ActionColumns;
@@ -1263,6 +1275,72 @@ public partial class MainWindow
         bar.Children.Add(info);
         var host = new Border { Background = DotGrid(), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = treeScroll, Padding = new Thickness(1) };
         host.SizeChanged += (_, _) => treeScroll.Clip = new RectangleGeometry(new Rect(0, 0, treeScroll.ActualWidth, treeScroll.ActualHeight), 11, 11);
+        var dp = new DockPanel();
+        DockPanel.SetDock(bar, Dock.Top);
+        dp.Children.Add(bar);
+        dp.Children.Add(host);
+        return dp;
+    }
+
+    /// <summary>NFA / DFA drawing with zoom, fit, PNG export and a legend.</summary>
+    private FrameworkElement AutomatonTab(Automaton fa, string fileName, string caption, string unit, bool epsToggle = false)
+    {
+        var view = new AutomatonView();
+        bool manyEps = fa.EpsilonCount > 120;
+        if (manyEps) view.ShowAllEpsilon = false;
+        view.Automaton = fa;
+        var zoomLabel = Txt("100%", 12, B("TextDim"), mono: true);
+        zoomLabel.Margin = new Thickness(6, 0, 12, 0);
+        void UpdZoom() => zoomLabel.Text = $"{view.Zoom * 100:0}%";
+        var scroll = Scroll(view);
+        void Fit(double min)
+        {
+            if (view.DiagramWidth <= 0 || scroll.ViewportWidth <= 0) return;
+            view.Zoom = Math.Clamp(Math.Min((scroll.ViewportWidth - 4) / view.DiagramWidth, Math.Max(min, (scroll.ViewportHeight - 4) / view.DiagramHeight)), min, 1.0);
+            UpdZoom();
+        }
+        scroll.Loaded += (_, _) => { if (view.DiagramWidth > 0 && scroll.ViewportWidth > 0) { view.Zoom = Math.Clamp((scroll.ViewportWidth - 4) / view.DiagramWidth, 0.8, 1.0); UpdZoom(); } };
+        view.MouseWheel += (_, _) => UpdZoom();
+
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(IconGroup(
+            Ui.GhostButton("\uE71F", "", (_, _) => { view.Zoom /= 1.15; UpdZoom(); }, "Zoom out (Ctrl + wheel)"),
+            Ui.GhostButton("\uE8A3", "", (_, _) => { view.Zoom *= 1.15; UpdZoom(); }, "Zoom in (Ctrl + wheel)"),
+            Ui.GhostButton("", "Fit", (_, _) => Fit(0.15), "Fit the whole automaton in the view"),
+            Ui.GhostButton("", "1:1", (_, _) => { view.Zoom = 1; UpdZoom(); }, "Actual size (100%)"),
+            new Border { Child = zoomLabel, Padding = new Thickness(4, 0, 0, 0) }));
+        if (epsToggle && fa.EpsilonCount > 0)
+        {
+            var eps = new CheckBox { Content = "Show all ε-moves", IsChecked = view.ShowAllEpsilon, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Foreground = B("TextDim"), ToolTip = $"{fa.EpsilonCount} ε-moves. Off: only the hovered item's ε-moves are drawn." };
+            eps.Checked += (_, _) => view.ShowAllEpsilon = true;
+            eps.Unchecked += (_, _) => view.ShowAllEpsilon = false;
+            left.Children.Add(eps);
+        }
+        var save = Ui.GhostButton("\uE74E", "", (_, _) =>
+        {
+            var dlg = new SaveFileDialog { Filter = "PNG image (*.png)|*.png", FileName = fileName };
+            if (dlg.ShowDialog(this) != true) return;
+            try { view.SavePng(dlg.FileName); SetStatus("Saved " + dlg.FileName, B("Success")); }
+            catch (Exception ex) { SetStatus("Could not save the image: " + ex.Message, B("Error")); }
+        }, "Save the diagram as a PNG image");
+        save.Margin = new Thickness(8, 0, 0, 0);
+        left.Children.Add(save);
+        var count = Txt(fa.Truncated ? $"{fa.States.Count} of {fa.TotalStates} {unit} drawn" : $"{fa.States.Count} states · {fa.Edges.Count} transitions" + (fa.EpsilonCount > 0 ? $" ({fa.EpsilonCount} ε)" : "") + $" · {unit}",
+            12, fa.Truncated ? B("Warning") : B("TextFaint"));
+        count.VerticalAlignment = VerticalAlignment.Center;
+        count.Margin = new Thickness(14, 0, 0, 0);
+        left.Children.Add(count);
+        DockPanel.SetDock(left, Dock.Left);
+        bar.Children.Add(left);
+
+        FrameworkElement Legend() => Wrap(Chip("start state", B("Accent")), Chip("accepting (double border / $ → accept)", B("Success")),
+            Chip("token move", B("Green"), mono: true), Chip("non-terminal move", B("Purple"), mono: true), Chip("ε-move (dashed)", B("TextDim"), mono: true), Chip("conflict", B("Error")));
+        var info = InfoTip(fa.Title, caption + " Ctrl + mouse wheel zooms.", Legend);
+        info.HorizontalAlignment = HorizontalAlignment.Right;
+        bar.Children.Add(info);
+        var host = new Border { Background = DotGrid(), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = scroll, Padding = new Thickness(1) };
+        host.SizeChanged += (_, _) => scroll.Clip = new RectangleGeometry(new Rect(0, 0, scroll.ActualWidth, scroll.ActualHeight), 11, 11);
         var dp = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top);
         dp.Children.Add(bar);

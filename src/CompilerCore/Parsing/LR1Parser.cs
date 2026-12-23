@@ -60,7 +60,10 @@ public sealed class LR1Result
     /// <summary>Items of a state with lookaheads of the same core merged: [A → α•β, a / b].</summary>
     public IEnumerable<string> StateLines(LR1State s) =>
         s.Items.GroupBy(i => (i.Prod, i.Dot))
-               .Select(g => $"[{ItemCore(g.Key.Prod, g.Key.Dot)},  {string.Join(" / ", g.Select(x => x.Lookahead).Distinct())}]");
+               .Select(g => $"[{ItemCore(g.Key.Prod, g.Key.Dot)} , {LookaheadSet(g.Select(x => x.Lookahead))}]");
+
+    /// <summary>Look-ahead set as { $ + - }: a separator such as "/" would be confused with the terminal "/".</summary>
+    public static string LookaheadSet(IEnumerable<string> la) => "{ " + string.Join(" ", la.Distinct()) + " }";
 }
 
 /// <summary>Canonical LR(1) parser: builds the collection of LR(1) item sets and the ACTION/GOTO table.</summary>
@@ -119,10 +122,13 @@ public static class LR1Parser
         res.States.Add(new LR1State { Id = 0, Items = start });
         index[Key(start)] = 0;
 
-        var symbolsOrder = aug.Terminals.Concat(aug.NonTerminals).ToList();
         for (int si = 0; si < res.States.Count; si++)
         {
             var st = res.States[si];
+            // symbols in the order they follow the dot in the state's items (kernel first, then closure), so the
+            // numbering matches the textbook construction: goto(I0, E) = I1, goto(I0, T) = I2, …
+            var symbolsOrder = st.Items.Select(i => aug.Productions[i.Prod]).Zip(st.Items, (p, i) => i.Dot < p.Rhs.Count ? p.Rhs[i.Dot] : null)
+                .Where(x => x != null).Select(x => x!).Distinct().ToList();
             foreach (var x in symbolsOrder)
             {
                 var kernel = st.Items.Where(i =>

@@ -1,9 +1,10 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CompilerCore.Grammars;
+using CompilerStudio.Controls;
 
 namespace CompilerStudio;
 
@@ -45,7 +46,7 @@ public partial class MainWindow
             await Task.Delay(900);
         }
 
-        int[] tabs = { 4, 1, 3, 3, 4, 4, 3, 2, 1 };
+        int[] tabs = { 4, 1, 3, 5, 6, 4, 3, 2, 1 };
         var pages = Enum.GetValues<Page>();
         for (int i = 0; i < pages.Length; i++)
         {
@@ -59,6 +60,14 @@ public partial class MainWindow
                 perf.AppendLine($"{pages[i]}-{t}: {sw.ElapsedMilliseconds} ms");
                 await Task.Delay(i == 0 ? 1400 : 500);
                 Save(Path.Combine(dir, $"{i:00}-{pages[i]}-{t}.png"));
+                if (Environment.GetCommandLineArgs().Contains("--hover") && Ui.FindChild<AutomatonView>(this) is { } fa && fa.IsVisible)
+                {
+                    fa.SavePng(Path.Combine(dir, $"{i:00}-{pages[i]}-{t}-full.png"));
+                    fa.HoverState(fa.Automaton!.States[Math.Min(2, fa.Automaton.States.Count - 1)].Id);
+                    await Task.Delay(300);
+                    Save(Path.Combine(dir, $"{i:00}-{pages[i]}-{t}-hover.png"));
+                    fa.HoverState(null);
+                }
             }
         }
         perf.AppendLine($"working set {Environment.WorkingSet / 1048576} MB, managed {GC.GetTotalMemory(true) / 1048576} MB");
@@ -83,7 +92,7 @@ public partial class MainWindow
             await Task.Delay(1500);
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             for (int g = 0; g < 3; g++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
-            var alive = built.Where(b => b.Ref.IsAlive).GroupBy(b => b.Name).Select(g => $"{g.Key}×{g.Count()}");
+            var alive = built.Where(b => b.Ref.IsAlive).GroupBy(b => b.Name).Select(g => $"{g.Key}Ã—{g.Count()}");
             perf.AppendLine($"pages built {built.Count}, still alive after GC: {built.Count(b => b.Ref.IsAlive)}  [{string.Join(", ", alive)}]");
         }
         if (Environment.GetCommandLineArgs().Contains("--perf")) File.WriteAllText(Path.Combine(dir, "perf.txt"), perf.ToString());

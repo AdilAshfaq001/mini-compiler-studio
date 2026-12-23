@@ -37,8 +37,8 @@ Type a program (or pick one of the built-in valid or invalid test cases) and the
 
 - **Lexical analysis:** a hand-written scanner. It shows a token table, a colour-coded token stream, lexical errors with line and column, and the token patterns as regular expressions.
 - **Symbol table:** type, kind, scope, size, memory offset, the line where each name is declared and the lines where it is used.
-- **LL(1) parser:** removes left recursion and applies left factoring automatically, then computes FIRST / FOLLOW sets. It shows the predictive parsing table, a step-by-step stack trace you can play, and the parse tree.
-- **Canonical LR(1) parser:** the full LR(1) item-set collection, the ACTION / GOTO table, shift/reduce and reduce/reduce conflict detection, a playable trace and the parse tree.
+- **LL(1) parser:** removes left recursion and applies left factoring automatically, then computes FIRST / FOLLOW sets. It shows the predictive parsing table, the transition-diagram NFA and its DFA, a step-by-step stack trace you can play, and the parse tree.
+- **Canonical LR(1) parser:** the full LR(1) item-set collection, the NFA of LR(1) items and the DFA of item sets, the ACTION / GOTO table, shift/reduce and reduce/reduce conflict detection, a playable trace and the parse tree.
 - **Semantic analysis (SDT):** semantic rules for every production and an annotated parse tree with synthesized and inherited attributes. It checks types, declarations, implicit conversions and division by zero.
 - **Intermediate code:** three-address code, quadruples and triples.
 - **Optimization:** constant folding, constant and copy propagation, algebraic simplification, common sub-expression elimination, copy coalescing and dead-code elimination. You see the code before and after, and which rule changed each line.
@@ -89,10 +89,18 @@ The parsing table `M[A, a]` (hover a cell for the production it applies), plus a
 
 <img src="docs/screenshots/ll1-table.png" alt="LL(1) parsing table" width="49%"> <img src="docs/screenshots/ll1-trace.png" alt="LL(1) parsing trace" width="49%">
 
+**NFA and DFA.** The NFA tab draws the predictive parser's transition diagrams, one per non-terminal. Each state is a dotted item such as `E → T • E'`, and ε-moves lead into each alternative. The DFA tab makes them deterministic by subset construction: each state lists the NFA states it contains, and each move out of a start state is labelled with the look-ahead tokens that select it (the same entries as the LL(1) table).
+
+<img src="docs/screenshots/ll1-nfa.png" alt="LL(1) transition-diagram NFA" width="49%"> <img src="docs/screenshots/ll1-dfa.png" alt="LL(1) DFA" width="49%">
+
 ### 04 · Canonical LR(1) parser
 Each LR(1) state is a compact tile; hover it to see the full item set, or click to expand it. The ACTION / GOTO table explains `sN`, `rN` and `goto` in its tooltips.
 
 <img src="docs/screenshots/lr1-states.png" alt="Canonical LR(1) collection" width="49%"> <img src="docs/screenshots/lr1-table.png" alt="ACTION / GOTO table" width="49%">
+
+**NFA and DFA.** The NFA tab has one state per LR(1) item `[A → α • β , a]`. Shifting the dot is a move on a symbol, and closure is the dashed ε-moves. The DFA tab is the canonical collection drawn as a textbook diagram: each box lists all of its items (look-aheads written as `{ $ + - }`), right-angled arrows are the gotos, and the accepting state has a `$ → accept` arrow. States are numbered the textbook way (I1 = goto(I0, E), I2 = goto(I0, T), …). Hover a state to highlight its moves.
+
+<img src="docs/screenshots/lr1-nfa.png" alt="NFA of LR(1) items" width="49%"> <img src="docs/screenshots/lr1-dfa.png" alt="DFA of LR(1) item sets" width="49%">
 
 Parse trees are drawn with a tidy layout. You can zoom, fit to width, watch the tree grow node by node, or save it as a PNG.
 
@@ -183,7 +191,7 @@ tests/SmokeTest/             runs every built-in test case through all phases an
 .\test.ps1
 ```
 
-The smoke test runs every valid and invalid sample of every grammar through the whole pipeline. It checks that each one passes, or fails at the expected phase with the expected error. It also includes regression checks for edge cases: deep nesting, very long programs, int/float mixing in the optimizer, cyclic grammars and reserved names.
+The smoke test runs every valid and invalid sample of every grammar through the whole pipeline. It checks that each one passes, or fails at the expected phase with the expected error. It also includes regression checks for edge cases: deep nesting, very long programs, int/float mixing in the optimizer, cyclic grammars and reserved names. The automata are checked too: a separate from-scratch LR(1) construction must produce exactly the same item sets and gotos, subset construction of the item NFA must give back the canonical collection, and the LL(1) DFA's look-ahead labels must equal the LL(1) table.
 
 During development the compiler was also checked against independent implementations:
 - Accepting or rejecting about 13,000 random strings over 17 grammars, compared with an Earley recogniser.
